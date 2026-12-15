@@ -28,6 +28,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/compile-i18n.js  # generate src/lib/paraglide (gitignored), needed for resolution
       - run: pnpm build
         env:
           PUBLIC_API_URL: https://api.letsrevel.io
