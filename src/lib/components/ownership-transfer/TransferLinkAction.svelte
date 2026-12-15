@@ -7,7 +7,7 @@
 	import AuthBandLayout from '$lib/components/auth/AuthBandLayout.svelte';
 	import { resolve } from '$app/paths';
 	import { stripTokenFromAddressBar } from '$lib/utils/ownership-transfer-link';
-	import type { LinkActionData } from '$lib/server/ownership-transfer-link';
+	import type { LinkActionData } from '$lib/srv/ownership-transfer-link';
 
 	/**
 	 * One-button page of an emailed ownership transfer link (confirm or cancel).

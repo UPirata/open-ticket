@@ -8,7 +8,7 @@
 		orgRequestsWhileRestricted
 	} from '$lib/utils/admin-warnings/org';
 
-	/** Same shape as `OrgWarningCounts` in `$lib/server/org-warning-counts` (server-only module). */
+	/** Same shape as `OrgWarningCounts` in `$lib/srv/org-warning-counts` (server-only module). */
 	interface WarningCounts {
 		publicEventCount: number;
 		inSeriesCount: number;

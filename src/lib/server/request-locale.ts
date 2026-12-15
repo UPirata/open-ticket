@@ -15,7 +15,22 @@
  *
  * Lives under `$lib/server` so SvelteKit refuses to bundle it client-side.
  */
-import { AsyncLocalStorage } from 'node:async_hooks';
+// Static GitHub Pages build: the loads run in the browser, where node:async_hooks does not exist.
+class AsyncLocalStorage<T> {
+	#store: T | undefined;
+	run<R>(store: T, fn: () => R): R {
+		const prev = this.#store;
+		this.#store = store;
+		try {
+			return fn();
+		} finally {
+			this.#store = prev;
+		}
+	}
+	getStore(): T | undefined {
+		return this.#store;
+	}
+}
 import { overwriteServerAsyncLocalStorage, type Locale } from '$lib/paraglide/runtime.js';
 
 type LocaleStore = { locale?: Locale; origin?: string };

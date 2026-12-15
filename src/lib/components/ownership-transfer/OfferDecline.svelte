@@ -3,7 +3,7 @@
 	import * as m from '$lib/paraglide/messages.js';
 	import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 
-	import type { LinkActionData } from '$lib/server/ownership-transfer-link';
+	import type { LinkActionData } from '$lib/srv/ownership-transfer-link';
 
 	interface Props {
 		token: string;

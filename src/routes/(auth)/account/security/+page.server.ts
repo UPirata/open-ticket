@@ -142,37 +142,7 @@ async function confirmOtp<S extends object>(
  * Load current user's 2FA status
  * Fetches fresh user data from the API to ensure totp_active is up-to-date
  */
-export const load: PageServerLoad = async ({ cookies, depends }) => {
-	depends('app:user');
-
-	const accessToken = cookies.get('access_token');
-
-	if (!accessToken) {
-		return {
-			totpActive: false,
-			user: null
-		};
-	}
-
-	try {
-		const { data } = await accountMe({
-			headers: {
-				Authorization: `Bearer ${accessToken}`
-			}
-		});
-
-		return {
-			totpActive: data?.totp_active || false,
-			user: plainOrNull(data)
-		};
-	} catch (error) {
-		log.error('security_user_fetch_failed', { error });
-		return {
-			totpActive: false,
-			user: null
-		};
-	}
-};
+// static build: load moved to universal +page.ts
 
 /**
  * Form actions for 2FA management

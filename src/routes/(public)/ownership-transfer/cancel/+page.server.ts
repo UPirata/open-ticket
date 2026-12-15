@@ -3,10 +3,7 @@ import { ownershiptransfersCancelByToken } from '$lib/api/generated/sdk.gen';
 import { guardTransferLinkPage, runTokenAction } from '$lib/server/ownership-transfer-link';
 
 // The load makes no API call: a mail scanner that opens the link must not burn the token.
-export const load: PageServerLoad = async ({ parent, setHeaders }) => {
-	await guardTransferLinkPage({ parent, setHeaders });
-	return {};
-};
+// static build: load moved to universal +page.ts
 
 export const actions: Actions = {
 	cancel: ({ request, fetch }) =>

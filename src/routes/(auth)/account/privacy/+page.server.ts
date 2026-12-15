@@ -22,30 +22,7 @@ import type { PageServerLoad } from './$types';
  * Held behind the fail-closed `org_webhooks` platform flag: with it off (or
  * `/version` unreachable) the API is not called and the section is not shown.
  */
-export const load: PageServerLoad = async ({ cookies, fetch }) => {
-	const features = await getFeatures(fetch);
-	if (features.org_webhooks !== true) {
-		return { attendeeNameSharing: null, attendeeNameSharingEnabled: false };
-	}
-	const accessToken = cookies.get('access_token');
-	if (!accessToken) return { attendeeNameSharing: null, attendeeNameSharingEnabled: true };
-	try {
-		const result = await attendeenamesharingGetSharing({
-			headers: { Authorization: `Bearer ${accessToken}` },
-			// event.fetch so handleFetch forwards the tenant Origin (#1070)
-			fetch
-		});
-		const failure = getApiFailure(result);
-		if (failure || !result.data) {
-			log.error('attendee_name_sharing_load_failed', { status: failure?.status });
-			return { attendeeNameSharing: null, attendeeNameSharingEnabled: true };
-		}
-		return { attendeeNameSharing: result.data.shared, attendeeNameSharingEnabled: true };
-	} catch (error) {
-		log.error('attendee_name_sharing_load_failed', { error });
-		return { attendeeNameSharing: null, attendeeNameSharingEnabled: true };
-	}
-};
+// static build: load moved to universal +page.ts
 
 export const actions: Actions = {
 	setAttendeeNameSharing: async ({ cookies, fetch, request }) => {

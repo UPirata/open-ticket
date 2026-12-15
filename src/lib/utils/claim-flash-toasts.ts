@@ -1,5 +1,5 @@
 import * as m from '$lib/paraglide/messages.js';
-import type { ClaimResult } from '$lib/server/token-claim';
+import type { ClaimResult } from '$lib/srv/token-claim';
 import { membershipProfileHref } from '$lib/utils/membership-profile';
 
 interface ClaimFlashDeps {

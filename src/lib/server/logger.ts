@@ -114,9 +114,9 @@ function emit(level: LogLevel, event: string, fields: LogFields = {}): void {
 		const line = isProduction ? JSON.stringify(record) : formatPretty(record);
 		// error/warning → stderr, everything else → stdout (matches stdlib logging streams)
 		if (level === 'error' || level === 'warning') {
-			process.stderr.write(line + '\n');
+			console.error(line);
 		} else {
-			process.stdout.write(line + '\n');
+			console.log(line);
 		}
 	} catch {
 		// Observability must never break the request path. Swallow.

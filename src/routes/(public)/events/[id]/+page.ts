@@ -1,0 +1,326 @@
+import { staticCookies, staticLocals, staticRequest, staticSetHeaders, staticEvent } from '$lib/static-shim';
+import * as m from '$lib/paraglide/messages.js';
+import { error, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
+import { serverLinkContext } from '$lib/srv/tenant-canonical';
+import { buildSeo } from '$lib/seo';
+import { resolveLang } from '$lib/seo/server';
+import { log } from '$lib/srv/logger';
+import { throwIfTransientUpstream } from '$lib/srv/upstream';
+import { getTurnstileSiteKey } from '$lib/srv/features';
+import {
+	eventpublicdetailsGetEvent,
+	eventpublicattendanceGetMyEventStatus,
+	potluckListPotluckItems,
+	permissionMyPermissions,
+	eventpublicdetailsListResources,
+	eventpublicticketsListTiers,
+	eventpublicdiscoveryGetEventTokenDetails,
+	userpreferencesGetGeneralPreferences
+} from '$lib/api';
+import { startEventParentFaqs } from '$lib/srv/faq';
+import type { PageLoad } from './$types';
+import type { UserEventStatus } from '$lib/utils/eligibility';
+import type {
+	PotluckItemRetrieveSchema,
+	OrganizationPermissionsSchema,
+	AdditionalResourceSchema,
+	TicketTierSchema,
+	EventTokenSchema,
+	MembershipTierSchema,
+	MembershipStatus,
+	VisibilityPreference
+} from '$lib/api/generated/types.gen';
+
+export const load: PageLoad = async ({
+	params,
+	locals = staticLocals,
+	fetch,
+	url,
+	request = undefined as unknown as Request,
+	setHeaders = staticSetHeaders,
+	cookies = staticCookies
+}) => {
+	const { id } = params;
+
+	// Public, cached `/version` lookup kicked off alongside the other upstream
+	// fetches so it adds no sequential round trip. Always returned, even for
+	// authenticated visitors: live auth can drop to guest in place, and the
+	// guest forms then need the key. Fail-safe (null on error), never rejects.
+	const turnstileSiteKeyPromise = getTurnstileSiteKey(fetch);
+
+	try {
+		// Prepare headers with authentication if user is logged in
+		const headers: HeadersInit = {};
+		if (locals.user?.accessToken) {
+			headers['Authorization'] = `Bearer ${locals.user.accessToken}`;
+		}
+
+		// Event token for visibility AND the token-aware tier listing (backend
+		// #923): ?et= on the first navigation, falling back to the
+		// pending_event_token cookie hooks.server.ts captured — without the
+		// header the tier listing silently falls back to public-only and an
+		// invited guest never sees their tier. A token for another event is
+		// ignored server-side (and its details are discarded below).
+		// `||`, not `??`: a bare `?et=` reads as '' and must not suppress the cookie.
+		const eventToken = url.searchParams.get('et') || cookies.get('pending_event_token') || null;
+		if (eventToken) {
+			headers['X-Event-Token'] = eventToken;
+		}
+
+		// Fetch event details by ID (pass auth to see private events)
+		const eventResponse = await eventpublicdetailsGetEvent({
+			fetch,
+			path: { event_id: id },
+			headers
+		});
+
+		if (!eventResponse.data) {
+			throwIfTransientUpstream(eventResponse.response);
+			if (eventResponse.response?.status === 410) {
+				throw error(410, m['serverErrors.common.invitationLinkInvalid']());
+			}
+			throw error(404, m['serverErrors.common.eventNotFound']());
+		}
+
+		const event = eventResponse.data;
+
+		// On a tenant host this route must not render: it would show any org's
+		// event under this domain's chrome. Hand off to the slug URL, which the
+		// tenant routing hook re-checks (another org's slug goes to `/`).
+		if (locals.tenant) {
+			redirect(303, `/events/${event.organization.slug}/${event.slug}${url.search}`);
+		}
+
+		// Series and organization FAQs run in parallel with the loads below.
+		const parentFaqs = startEventParentFaqs({ fetch, headers, event });
+
+		// Compute SEO and soft-404 for past/cancelled events
+		const lang = resolveLang((request ?? staticRequest(url)));
+		const eventStart = event.start ? new Date(event.start) : null;
+		const isCancelled = event.status === 'cancelled';
+		const isPast = eventStart != null && eventStart.getTime() < Date.now();
+		const indexable = !isCancelled && !isPast;
+		if (!indexable) {
+			setHeaders({ 'X-Robots-Tag': 'noindex,follow' });
+		}
+		const seo = buildSeo({
+			kind: 'event',
+			url,
+			lang,
+			event,
+			indexable,
+			tenant: locals.tenant,
+			linkContext: serverLinkContext(locals)
+		});
+
+		// If user is authenticated, fetch their status
+		let userStatus: UserEventStatus | null = null;
+
+		if (locals.user) {
+			try {
+				const statusResponse = await eventpublicattendanceGetMyEventStatus({
+					fetch,
+					path: { event_id: event.id },
+					headers
+				});
+
+				if (statusResponse.data) {
+					// Backend returns EventRsvpSchema/EventTicketSchema with correct status types at runtime
+					// but generated types are incorrect, so we need to cast
+					userStatus = statusResponse.data as unknown as UserEventStatus;
+				}
+			} catch (err) {
+				// If user status fails, continue without it
+				// This is not critical - user can still view the event
+				log.error('user_event_status_fetch_failed', { error: err, eventId: event.id });
+			}
+		}
+
+		// Fetch potluck items (requires authentication)
+		let potluckItems: PotluckItemRetrieveSchema[] = [];
+		if (locals.user) {
+			try {
+				const potluckResponse = await potluckListPotluckItems({
+					fetch,
+					path: { event_id: event.id },
+					headers
+				});
+
+				if (potluckResponse.data) {
+					potluckItems = potluckResponse.data;
+				}
+			} catch (err) {
+				// If potluck items fail to load, continue without them
+				// User will see empty state in the UI
+				log.error('potluck_items_fetch_failed', { error: err, eventId: event.id });
+			}
+		}
+
+		// Fetch user permissions (requires authentication)
+		let userPermissions: OrganizationPermissionsSchema | null = null;
+		let isMember = false;
+		let membershipTier: MembershipTierSchema | null = null;
+		let membershipStatus: MembershipStatus | null = null;
+		let isOwner = false;
+		let isStaff = false;
+		if (locals.user) {
+			try {
+				const permissionsResponse = await permissionMyPermissions({
+					fetch,
+					headers
+				});
+
+				if (permissionsResponse.data) {
+					userPermissions = permissionsResponse.data;
+
+					// Check if user is a member using the memberships dict
+					const membership = userPermissions.memberships?.[event.organization.id];
+					if (membership) {
+						isMember = true;
+						// Extract tier and status from MinimalOrganizationMemberSchema
+						membershipTier = membership.tier || null;
+						membershipStatus = (membership.status as MembershipStatus) || null;
+					}
+
+					// Check if user is owner or staff
+					const orgPermissions = userPermissions.organization_permissions?.[event.organization.id];
+					if (orgPermissions === 'owner') {
+						isOwner = true;
+					} else if (orgPermissions && typeof orgPermissions === 'object') {
+						// If orgPermissions is an object with permission keys, user is staff
+						isStaff = true;
+					}
+				}
+			} catch (err) {
+				// If permissions fail to load, continue without them
+				// User will have limited permissions by default
+				log.error('user_permissions_fetch_failed', { error: err });
+			}
+		}
+
+		// Fetch event resources (pass auth to see restricted resources)
+		let resources: AdditionalResourceSchema[] = [];
+		try {
+			const resourcesResponse = await eventpublicdetailsListResources({
+				fetch,
+				path: { event_id: event.id },
+				headers
+			});
+
+			if (resourcesResponse.data) {
+				resources = resourcesResponse.data.results || [];
+			}
+		} catch (err) {
+			// If resources fail to load, continue without them
+			log.error('event_resources_fetch_failed', { error: err, eventId: event.id });
+		}
+
+		// Fetch ticket tiers (public endpoint, filtered by eligibility)
+		let ticketTiers: TicketTierSchema[] = [];
+		if (event.requires_ticket) {
+			try {
+				const tiersResponse = await eventpublicticketsListTiers({
+					fetch,
+					path: { event_id: event.id },
+					headers
+				});
+
+				if (tiersResponse.data) {
+					ticketTiers = tiersResponse.data;
+				}
+			} catch (err) {
+				// If tiers fail to load, continue without them
+				log.error('ticket_tiers_fetch_failed', { error: err, eventId: event.id });
+			}
+		}
+
+		// Fetch event token details if token parameter is present
+		let eventTokenDetails: EventTokenSchema | null = null;
+		if (eventToken) {
+			try {
+				const tokenResponse = await eventpublicdiscoveryGetEventTokenDetails({
+					fetch,
+					path: { token_id: eventToken },
+					headers
+				});
+
+				// The pending_event_token cookie is global, not event-scoped: a
+				// token for event A must not surface invitation UI or ride guest
+				// mutations on event B (the backend ignores it there anyway).
+				if (tokenResponse.data && tokenResponse.data.event === event.id) {
+					eventTokenDetails = tokenResponse.data;
+					log.debug('event_token_details_fetched', {
+						tokenId: eventTokenDetails.id,
+						grantsInvitation: eventTokenDetails.grants_invitation
+					});
+				}
+			} catch (err) {
+				// If token is invalid or expired, continue without it
+				log.error('event_token_details_fetch_failed', { error: err, eventId: event.id });
+			}
+		}
+
+		// Fetch user's visibility preferences (for attendee list display)
+		let userVisibility: VisibilityPreference | null = null;
+		if (locals.user?.accessToken) {
+			try {
+				const prefsResponse = await userpreferencesGetGeneralPreferences({
+					fetch,
+					headers
+				});
+
+				if (prefsResponse.data?.show_me_on_attendee_list) {
+					userVisibility = prefsResponse.data.show_me_on_attendee_list;
+				}
+			} catch (err) {
+				// If preferences fail to load, continue without them
+				log.error('user_preferences_fetch_failed', { error: err });
+			}
+		}
+
+		return {
+			seo,
+			event,
+			brandTheme: event.organization.brand_theme ?? null,
+			userStatus,
+			potluckItems,
+			userPermissions,
+			resources,
+			ticketTiers,
+			isMember,
+			membershipTier,
+			membershipStatus,
+			isOwner,
+			isStaff,
+			eventTokenDetails,
+			userVisibility,
+			seriesFaq: await parentFaqs.seriesFaq,
+			organizationFaq: await parentFaqs.organizationFaq,
+			turnstileSiteKey: await turnstileSiteKeyPromise,
+			// Explicitly pass authentication state to the page. The token
+			// itself is NOT shipped — the client reads it from authStore to
+			// avoid serializing the JWT into the SSR HTML.
+			isAuthenticated: !!locals.user
+		};
+	} catch (err) {
+		// Re-throw SvelteKit errors (e.g. our own throw error() calls above)
+		if (isHttpError(err) || isRedirect(err)) throw err;
+
+		// Handle different error types
+		if (typeof err === 'object' && err !== null && 'status' in err) {
+			const status = (err as { status: number }).status;
+
+			if (status === 404) {
+				throw error(404, m['serverErrors.common.eventNotFound']());
+			}
+
+			if (status === 403) {
+				throw error(403, m['serverErrors.common.permissionViewEvent']());
+			}
+		}
+
+		// Generic error
+		log.error('event_load_error', { error: err, eventId: id });
+		throw error(500, m['serverErrors.common.loadEventDetailsFailed']());
+	}
+};

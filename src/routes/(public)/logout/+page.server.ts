@@ -33,16 +33,7 @@ import { loginHref, safeReturnUrl } from '$lib/utils/safe-redirect';
  * where they were. Without it, home with the logged-out flag. The value is
  * validated by `safeReturnUrl` on both GET and POST.
  */
-export const load: PageServerLoad = async ({ cookies, url, locals }) => {
-	const returnUrl = safeReturnUrl(url.searchParams.get('returnUrl'), '');
-	const signedIn = !!locals.user || !!cookies.get('refresh_token');
-
-	if (!signedIn) {
-		throw redirect(303, returnUrl ? loginHref(returnUrl) : '/');
-	}
-
-	return { returnUrl };
-};
+// static build: load moved to universal +page.ts
 
 export const actions: Actions = {
 	default: async ({ cookies, request, fetch }) => {

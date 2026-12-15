@@ -13,7 +13,7 @@ export const EMBED_PATH_PREFIX = '/embed';
 /**
  * Is this pathname part of the embed surface?
  *
- * Lives here rather than in `$lib/server/embed.ts` because `$lib/server/**` is
+ * Lives here rather than in `$lib/srv/embed.ts` because `$lib/srv/**` is
  * server-only to SvelteKit: importing it from `$lib/i18n.ts` (which re-exports
  * client-usable Paraglide helpers) would make that module unimportable from the
  * browser.

@@ -33,17 +33,7 @@ function isEmailNotVerified(response: Response | undefined, error: unknown): boo
 	);
 }
 
-export const load: PageServerLoad = async ({ url, request, fetch, locals }) => {
-	const lang = resolveLang(request);
-	const seo = buildSeo({ kind: 'auth', url, lang, page: 'login', tenant: locals.tenant });
-	// SSR the correct login variant: on demo backends the page shows a
-	// demo-account dropdown instead of the email/password form. Deciding this
-	// client-side (appStore fetching /version after mount) visibly SWAPPED the
-	// form and ate credentials typed in the window (#596).
-	const demo = await getDemoMode(fetch);
-	const ssoProviders = await getSsoProviders(fetch);
-	return { seo, demo, ssoProviders };
-};
+// static build: load moved to universal +page.ts
 
 export const actions = {
 	// Standard email/password login

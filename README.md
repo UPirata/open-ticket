@@ -77,3 +77,16 @@ MIT. See [LICENSE](LICENSE).
 - [revel-backend](https://github.com/letsrevel/revel-backend): the Django API and the main project page
 - [infra](https://github.com/letsrevel/infra): Docker Compose deployment and the `setup.sh` wizard
 - [.github](https://github.com/letsrevel/.github): the organization profile
+
+---
+
+## Static GitHub Pages test copy (UPirata/open-ticket)
+
+This is an unofficial test copy of [letsrevel/revel-frontend](https://github.com/letsrevel/revel-frontend), MIT licensed (see LICENSE, (c) 2025 Revel).
+
+Changes for static hosting on GitHub Pages (no Node server):
+- `@sveltejs/adapter-static` with SPA fallback `404.html`, base path `/open-ticket`, SSR disabled (`src/routes/+layout.ts`).
+- Server load functions (`+page.server.ts` / `+layout.server.ts`) moved into universal loads that run in the browser as an anonymous visitor (no cookies / server locals). Form actions and `/api/*` endpoints still need the original Node server, so login, sign-up and other form posts do not work here.
+- `$lib/server/*` helpers copied to `$lib/srv/*` so they can be bundled for the browser; private env replaced by empty defaults; `node:async_hooks` / `node:crypto` replaced with browser-safe shims.
+- The CSP nonce was removed from `src/app.html` (GitHub Pages cannot send CSP headers).
+- API base URL baked at build time: `PUBLIC_API_URL=https://api.letsrevel.io`.

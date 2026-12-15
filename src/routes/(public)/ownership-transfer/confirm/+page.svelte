@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages.js';
 	import TransferLinkAction from '$lib/components/ownership-transfer/TransferLinkAction.svelte';
-	import type { LinkActionData } from '$lib/server/ownership-transfer-link';
+	import type { LinkActionData } from '$lib/srv/ownership-transfer-link';
 
 	interface Props {
 		form: LinkActionData | null | undefined;

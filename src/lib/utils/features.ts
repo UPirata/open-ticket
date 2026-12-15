@@ -8,7 +8,7 @@ export type Features = FeaturesSchema;
  * treat the capability as ENABLED, preserving current behaviour. The backend
  * stays the source of truth (it still returns 403/404), so this hiding is
  * best-effort UX only. SSO providers are NOT a flag here — they come from the
- * version payload's `sso_providers` list via `$lib/server/features`'s
+ * version payload's `sso_providers` list via `$lib/srv/features`'s
  * `getSsoProviders()` and fail CLOSED (no providers → no SSO buttons).
  */
 export const DEFAULT_FEATURES: Features = {

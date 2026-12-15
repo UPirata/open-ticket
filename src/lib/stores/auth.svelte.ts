@@ -504,7 +504,7 @@ class AuthStore {
 			// Set user's preferred language if available. Browser only: on the server
 			// setLocale() would write Paraglide's process-global locale and leak this
 			// user's language into concurrent requests (the server locale is
-			// request-scoped, see $lib/server/request-locale).
+			// request-scoped, see $lib/srv/request-locale).
 			if (
 				browser &&
 				data.language &&

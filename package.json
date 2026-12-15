@@ -39,6 +39,7 @@
 		"@lucide/svelte": "^1.89.0",
 		"@playwright/test": "^1.65.2",
 		"@sveltejs/adapter-node": "^5.5.8",
+		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^2.70.4",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@tailwindcss/typography": "^0.5.19",

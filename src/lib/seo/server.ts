@@ -1,5 +1,5 @@
 import { LANGS, type Lang } from './constants';
-import { currentRequestLocale } from '$lib/server/request-locale';
+import { currentRequestLocale } from '$lib/srv/request-locale';
 
 /**
  * Language for SEO meta. Inside a request this is the request's UI locale (the

@@ -1,0 +1,202 @@
+import { staticCookies, staticLocals, staticRequest, staticSetHeaders, staticEvent } from '$lib/static-shim';
+import type { Cookies } from '@sveltejs/kit';
+import * as m from '$lib/paraglide/messages.js';
+import { fail, redirect, isRedirect } from '@sveltejs/kit';
+import type { Actions, PageLoad } from './$types';
+import { accountVerifyEmail } from '$lib/api/generated/sdk.gen';
+import { getAccessTokenCookieOptions, getRefreshTokenCookieOptions } from '$lib/utils/cookies';
+import { extractErrorMessage } from '$lib/utils/errors';
+import { getApiFailure, linkTokenFailureMessage } from '$lib/srv/api-result';
+import {
+	claimPendingTokens,
+	dropClaimedEventToken,
+	setClaimFlashCookie,
+	type ClaimResults
+} from '$lib/srv/token-claim';
+import { log } from '$lib/srv/logger';
+import { sessionRememberMe } from '$lib/srv/session';
+import { completeOtpChallenge, isOtpChallenge, otpPageHeaders } from '$lib/srv/otp-challenge';
+import { textField } from '$lib/srv/form';
+import { resolveReturnTarget } from '$lib/srv/tenant-canonical';
+import { buildSeo } from '$lib/seo';
+import { resolveLang } from '$lib/seo/server';
+import { safeReturnUrl } from '$lib/utils/safe-redirect';
+
+/**
+ * Cookies, invitation-token claim and redirect for a freshly verified session.
+ * Returns the custom-domain way back when there is one (#1070), otherwise
+ * throws the redirect. `returnHost` / `returnUrl` are untrusted (query string
+ * or hidden field) and re-validated here.
+ */
+async function finishVerifiedSession(
+	cookies: Cookies,
+	tokens: { access: string; refresh: string },
+	fetchFn: typeof fetch,
+	locals: { tenant?: unknown },
+	returnHost: string | null | undefined,
+	returnUrl: string | null | undefined
+) {
+	const { access, refresh } = tokens;
+
+	log.debug('verify_setting_cookies');
+
+	// Store tokens in httpOnly cookies
+	if (access) {
+		cookies.set('access_token', access, getAccessTokenCookieOptions());
+	}
+
+	if (refresh) {
+		cookies.set(
+			'refresh_token',
+			refresh,
+			getRefreshTokenCookieOptions(sessionRememberMe(true, locals))
+		);
+	}
+
+	// Attempt to claim any pending invitation tokens
+	// This is done silently - failures won't interrupt the verification flow
+	let claimResults: ClaimResults = {};
+	if (access) {
+		claimResults = await claimPendingTokens(cookies, access, fetchFn);
+		setClaimFlashCookie(cookies, claimResults);
+	}
+
+	// Registered on a custom domain (#1070): offer the way back with an
+	// explicit button, never an automatic redirect. An org owner can make
+	// Revel send genuine emails to any address with their tenant Origin, so
+	// auto-forwarding would hand the reader to an owner-controlled domain
+	// without them choosing to go there. Token-free, query-free target.
+	const returnTo = await resolveReturnTarget(returnHost, fetchFn);
+	if (returnTo) return returnTo;
+
+	// Back to where the user started when the verification link carries a
+	// returnUrl (registration with `?returnUrl=`, BE #1023); the profile
+	// page otherwise, so a new user can complete their profile. The link
+	// is attacker-craftable, so the value goes through safeReturnUrl.
+	throw redirect(
+		303,
+		dropClaimedEventToken(safeReturnUrl(returnUrl, '/account/profile'), claimResults)
+	);
+}
+
+export const load: PageLoad = async ({
+	url,
+	request = undefined as unknown as Request,
+	fetch,
+	cookies = staticCookies,
+	locals = staticLocals,
+	setHeaders = staticSetHeaders
+}) => {
+	const lang = resolveLang((request ?? staticRequest(url)));
+	const seo = buildSeo({ kind: 'auth', url, lang, page: 'verify', tenant: locals.tenant });
+	const token = url.searchParams.get('token');
+
+	if (!token) {
+		return {
+			seo,
+			success: false,
+			error: m['serverErrors.public.verificationTokenMissing']()
+		};
+	}
+
+	try {
+		log.debug('verify_started');
+
+		// Verify the email token
+		const response = await accountVerifyEmail({
+			body: { token },
+			fetch
+		});
+
+		log.debug('verify_response_received', { ok: response.response?.ok });
+
+		// Check response status - API client returns { data } on success, { error } on failure
+		if (response.response?.ok && response.data) {
+			const tokens = response.data.token;
+
+			// The account has 2FA: the email is verified, but the session is
+			// withheld until the code is given. No cookies are set here; the temp
+			// token lives only in the rendered form.
+			if (isOtpChallenge(tokens)) {
+				otpPageHeaders(setHeaders);
+				return {
+					seo,
+					success: true,
+					error: null,
+					otp: { tempToken: tokens.token },
+					returnUrl: url.searchParams.get('returnUrl') ?? '',
+					returnHost: url.searchParams.get('return_host') ?? ''
+				};
+			}
+
+			if (!('access' in tokens)) {
+				return {
+					seo,
+					success: false,
+					error: m['serverErrors.public.invalidServerResponse']()
+				};
+			}
+
+			const returnTo = await finishVerifiedSession(
+				cookies,
+				tokens,
+				fetch,
+				locals,
+				url.searchParams.get('return_host'),
+				url.searchParams.get('returnUrl')
+			);
+			return { seo, success: true, error: null, returnTo };
+		}
+
+		// If response was not ok, handle the error
+		const failure = getApiFailure(response);
+		if (failure) {
+			// No response at all: never show the transport error text.
+			if (failure.network) {
+				return {
+					seo,
+					success: false,
+					error: m['serverErrors.public.unexpectedErrorVerification']()
+				};
+			}
+			// Only a 400 is a link-token refusal; 429 and 5xx never show raw detail.
+			let error: string = m['serverErrors.public.verificationFailed']();
+			if (failure.status === 400) {
+				error = linkTokenFailureMessage(failure.body, {
+					invalid: m['serverErrors.public.verificationTokenInvalid'](),
+					expired: m['serverErrors.public.verificationTokenExpired'](),
+					fallback: m['serverErrors.public.verificationFailed']()
+				}).message;
+			} else if (failure.status === 429) {
+				error = m['serverErrors.public.tooManyAttempts']();
+			}
+			return { seo, success: false, error };
+		}
+
+		// Neither data nor error (shouldn't happen)
+		return {
+			seo,
+			success: false,
+			error: m['serverErrors.public.invalidServerResponse']()
+		};
+	} catch (error) {
+		// Re-throw redirects immediately
+		if (isRedirect(error)) {
+			throw error;
+		}
+
+		// Log unexpected errors
+		log.error('verify_unexpected_error', { error });
+		const errorMessage = extractErrorMessage(
+			error,
+			m['serverErrors.public.unexpectedErrorVerification']()
+		);
+		return {
+			seo,
+			success: false,
+			error: errorMessage
+		};
+	}
+};
+
+// static build: form actions need a server; removed

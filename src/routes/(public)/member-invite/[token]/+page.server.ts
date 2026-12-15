@@ -52,40 +52,7 @@ export type ClaimResult =
 	| { outcome: 'forbidden'; detail: string | null }
 	| { outcome: 'not_found' | 'throttled' | 'error' | 'unauthenticated' };
 
-export const load: PageServerLoad = async ({ params, fetch, locals }) => {
-	const signedIn = !!locals.user?.accessToken;
-	let preview: InvitePreview;
-
-	try {
-		// Deliberately NO Authorization header: the preview is public, and
-		// the anonymous throttle must count the visitor, not their account.
-		const res = await memberregisterinvitesPreviewInvite({
-			path: { token: params.token },
-			fetch
-		});
-		const status = res.response?.status;
-		if (status === 200 && res.data) {
-			preview = {
-				status: 'ok',
-				organizationName: res.data.organization_name,
-				organizationSlug: res.data.organization_slug,
-				fullName: res.data.full_name
-			};
-		} else if (status === 404) {
-			preview = { status: 'not_found' };
-		} else if (status === 429) {
-			preview = { status: 'throttled' };
-		} else {
-			log.warning('member_invite_preview_unexpected', { status });
-			preview = { status: 'error' };
-		}
-	} catch (err) {
-		log.warning('member_invite_preview_failed', { error: err });
-		preview = { status: 'error' };
-	}
-
-	return { token: params.token, preview, signedIn };
-};
+// static build: load moved to universal +page.ts
 
 export const actions = {
 	default: async ({ params, fetch, locals }): Promise<{ claim: ClaimResult }> => {

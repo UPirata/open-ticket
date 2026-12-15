@@ -20,7 +20,7 @@
 	import type { LayoutData } from './$types';
 	import * as m from '$lib/paraglide/messages.js';
 	import { showClaimFlashToasts } from '$lib/utils/claim-flash-toasts';
-	import type { ClaimResult } from '$lib/server/token-claim';
+	import type { ClaimResult } from '$lib/srv/token-claim';
 
 	interface Props {
 		data: LayoutData;

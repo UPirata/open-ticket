@@ -7,34 +7,7 @@ import { extractErrorMessage } from '$lib/utils/errors';
 import { log } from '$lib/server/logger';
 import { plainOrNull } from '$lib/utils/plain-data';
 
-export const load: PageServerLoad = async ({ cookies }) => {
-	const accessToken = cookies.get('access_token');
-
-	if (!accessToken) {
-		return {
-			user: null
-		};
-	}
-
-	let user: Awaited<ReturnType<typeof accountMe>>['data'];
-	try {
-		const { data } = await accountMe({
-			headers: {
-				Authorization: `Bearer ${accessToken}`
-			}
-		});
-		user = data;
-	} catch (error) {
-		log.error('profile_user_fetch_failed', { error });
-		return {
-			user: null
-		};
-	}
-
-	return {
-		user: plainOrNull(user)
-	};
-};
+// static build: load moved to universal +page.ts
 
 export const actions: Actions = {
 	updateProfile: async ({ request, cookies }) => {

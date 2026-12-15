@@ -43,45 +43,7 @@ async function readTotpActive(bearer: string | undefined, fetchFn: typeof fetch)
 	}
 }
 
-export const load: PageServerLoad = async ({
-	parent,
-	setHeaders,
-	url,
-	fetch,
-	locals
-}): Promise<OfferPageState> => {
-	await guardTransferLinkPage({ parent, setHeaders });
-	const signedIn = Boolean(locals.user);
-	const token = url.searchParams.get('token')?.trim() ?? '';
-	if (!token) return { state: 'missing', signedIn };
-
-	// The preview does not consume the token, so a mail scanner opening the link is safe.
-	let result: Awaited<ReturnType<typeof ownershiptransfersPreviewOffer>>;
-	try {
-		result = await ownershiptransfersPreviewOffer({ body: { token }, fetch });
-	} catch (err) {
-		log.error('ownership_transfer_offer_preview_error', { error: err });
-		return {
-			state: 'error',
-			signedIn,
-			message: transferErrorMessage({ status: 0, body: undefined })
-		};
-	}
-	const failure = getApiFailure(result);
-	if (failure || !result.data) {
-		return {
-			state: 'error',
-			signedIn,
-			message: transferErrorMessage({
-				status: failure?.status ?? 500,
-				body: failure?.body,
-				headers: result.response?.headers
-			})
-		};
-	}
-	const totpActive = signedIn ? await readTotpActive(locals.user?.accessToken, fetch) : false;
-	return { state: 'ready', signedIn, totpActive, offer: result.data };
-};
+// static build: load moved to universal +page.ts
 
 export const actions: Actions = {
 	accept: async ({ request, fetch, locals, setHeaders }) => {

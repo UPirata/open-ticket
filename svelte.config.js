@@ -1,7 +1,7 @@
-import adapter from '@sveltejs/adapter-node';
+import adapter from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
-const isDev = process.env.NODE_ENV !== 'production';
+const isDev = true; // static build: CSP needs a server-issued nonce; GitHub Pages cannot set headers
 
 // NOTE (#396): the backend API origin is configured at RUNTIME (PUBLIC_API_URL via
 // $env/dynamic/public), so it cannot be baked into the CSP here at build time.
@@ -23,11 +23,14 @@ const config = {
 	},
 
 	kit: {
+		paths: { base: '/open-ticket' },
 		// Using adapter-node for Docker/production deployment
 		// Builds a standalone Node.js server
 		adapter: adapter({
-			out: 'build',
-			precompress: false
+			pages: 'build',
+			assets: 'build',
+			fallback: '404.html',
+			strict: false
 		}),
 
 		alias: {

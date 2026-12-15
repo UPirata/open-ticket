@@ -3,7 +3,7 @@
 	import { Loader2 } from '@lucide/svelte';
 	import * as m from '$lib/paraglide/messages.js';
 	import TwoFactorInput from '$lib/components/forms/TwoFactorInput.svelte';
-	import type { LinkActionData } from '$lib/server/ownership-transfer-link';
+	import type { LinkActionData } from '$lib/srv/ownership-transfer-link';
 
 	interface Props {
 		token: string;

@@ -2,14 +2,14 @@
  * i18n Configuration for SvelteKit
  *
  * This file provides utilities for language detection and management.
- * Server-only: it imports $lib/server/request-locale, so client code must
+ * Server-only: it imports $lib/srv/request-locale, so client code must
  * import from '$lib/paraglide/runtime.js' directly.
  */
 
 import { getLocale, locales, baseLocale, cookieName, type Locale } from '$lib/paraglide/runtime.js';
 import type { Handle } from '@sveltejs/kit';
 import { isEmbedPath } from '$lib/embed/constants';
-import { runWithRequestLocale } from '$lib/server/request-locale';
+import { runWithRequestLocale } from '$lib/srv/request-locale';
 
 /**
  * Supported languages
@@ -75,7 +75,7 @@ export function i18nHandle(): Handle {
 		const lang = detectLanguage(event);
 
 		// The locale is request-scoped via AsyncLocalStorage (see
-		// $lib/server/request-locale). We deliberately do NOT call Paraglide's
+		// $lib/srv/request-locale). We deliberately do NOT call Paraglide's
 		// setLocale() here: on the server it writes a process-global variable
 		// shared by all concurrent requests, which is the race this fixes.
 

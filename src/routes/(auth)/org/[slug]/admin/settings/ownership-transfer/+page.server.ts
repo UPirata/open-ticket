@@ -36,47 +36,7 @@ function authHeaders(accessToken: string | undefined): { Authorization: string }
  * A 404 from the transfer endpoint means "no open transfer", not "page missing".
  * Any other failure to read it is shown as a message; the page never 500s.
  */
-export const load: PageServerLoad = async ({ parent, params, cookies, fetch }) => {
-	const { features, isOwner } = await parent();
-
-	if (features?.ownership_transfer !== true) {
-		throw error(404, m['ownershipTransfer.error.not_found']());
-	}
-	if (!isOwner) {
-		throw error(403, m['ownershipTransfer.owner.ownerOnly']());
-	}
-
-	const headers = authHeaders(cookies.get('access_token'));
-
-	const [transferResult, meResult] = await Promise.all([
-		organizationadminownershiptransferGetTransfer({
-			path: { slug: params.slug },
-			headers,
-			fetch
-		}),
-		accountMe({ headers, fetch }).catch(() => null)
-	]);
-
-	const totpActive = meResult?.data?.totp_active === true;
-
-	const failure = getApiFailure(transferResult);
-	if (!failure) {
-		return { transfer: plainOrNull(transferResult.data), loadError: null, totpActive };
-	}
-	if (failure.status === 404) {
-		return { transfer: null, loadError: null, totpActive };
-	}
-	log.warning('ownership_transfer_load_failed', { status: failure.status });
-	return {
-		transfer: null,
-		loadError: transferErrorMessage({
-			status: failure.status,
-			body: failure.body,
-			headers: transferResult.response?.headers
-		}),
-		totpActive
-	};
-};
+// static build: load moved to universal +page.ts
 
 function fieldFor(code: ReturnType<typeof transferErrorCode>, status: number, body: unknown) {
 	if (code === 'invalid_password' || (status === 429 && isCode(body, 'password_locked'))) {

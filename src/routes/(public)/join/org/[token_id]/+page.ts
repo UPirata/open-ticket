@@ -1,0 +1,43 @@
+import { staticCookies, staticLocals, staticRequest, staticSetHeaders, staticEvent } from '$lib/static-shim';
+import * as m from '$lib/paraglide/messages.js';
+import type { PageLoad } from './$types';
+import { error } from '@sveltejs/kit';
+import { organizationGetOrganizationTokenDetails } from '$lib/api/generated/sdk.gen';
+import type { OrganizationTokenRejectionSchema } from '$lib/api/generated/types.gen';
+import { extractErrorMessage } from '$lib/utils/errors';
+import { throwIfTransientUpstream } from '$lib/srv/upstream';
+
+export const load: PageLoad = async ({ params, fetch }) => {
+	const tokenId = params.token_id;
+
+	// Fetch token details (no auth required)
+	const response = await organizationGetOrganizationTokenDetails({
+		fetch,
+		path: { token_id: tokenId }
+	});
+
+	// An EXISTING but unservable token answers 410 with a reason + display
+	// fields (revel-backend#681) — render guidance instead of a dead 404.
+	if (response.response?.status === 410 && response.error) {
+		return {
+			token: null,
+			rejection: response.error as unknown as OrganizationTokenRejectionSchema,
+			tokenId
+		};
+	}
+
+	if (response.error || !response.data) {
+		throwIfTransientUpstream(response.response);
+		const errorMessage = extractErrorMessage(
+			response.error,
+			m['serverErrors.public.tokenNotFoundOrExpired']()
+		);
+		throw error(404, errorMessage);
+	}
+
+	return {
+		token: response.data,
+		rejection: null,
+		tokenId
+	};
+};

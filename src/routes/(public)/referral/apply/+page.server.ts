@@ -55,20 +55,7 @@ function applyFailure(status: number, failure: ReferralApplyFailure) {
 	return fail(status, failure);
 }
 
-export const load: PageServerLoad = async ({ fetch, url, request }) => {
-	const features = await getFeatures(fetch);
-	if (!features.referral_applications) {
-		// The same answer the backend gives while applications are closed. Not a
-		// redirect: there is nothing at this URL to redirect to.
-		error(404, m['serverErrors.common.notFound']());
-	}
-
-	const lang = resolveLang(request);
-	// No email prefill here: `locals.user` is the MINIMAL JWT-derived variant on
-	// most requests (the backend's access token carries no email claim), so the
-	// page fills the field from the in-memory auth store once it hydrates.
-	return { seo: buildSeo({ kind: 'referral-apply', url, lang }) };
-};
+// static build: load moved to universal +page.ts
 
 export const actions = {
 	default: async ({ request, fetch }) => {

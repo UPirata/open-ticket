@@ -32,7 +32,7 @@
 			but it carried no nonce, was blocked by our production CSP
 			(script-src 'self' 'nonce-…') and logged a violation on every page load,
 			so `<ModeWatcher disableHeadScriptInjection />` in src/routes/+layout.svelte
-			now turns it off (#816). This script is nonced via %sveltekit.nonce% so it
+			now turns it off (#816). This script is nonced via the CSP nonce so it
 			runs. Must stay synchronous (no defer/async) and mirror mode-watcher's
 			storage key ('mode-watcher-mode') and dark class — mode-watcher no longer
 			has a fallback to cover a drift here.
@@ -45,7 +45,7 @@
 			?theme=auto locks nothing, because this script's own 'system' default
 			IS prefers-color-scheme, which is what auto means.
 		-->
-		<script nonce="%sveltekit.nonce%">
+		<script>
 			(() => {
 				if (document.documentElement.dataset.themeLocked) return;
 				try {

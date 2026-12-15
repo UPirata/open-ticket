@@ -18,51 +18,7 @@ import * as m from '$lib/paraglide/messages.js';
  * only in that form, never in a cookie or URL). IdP logins default to
  * persistent (remember-me).
  */
-export const load: PageServerLoad = async ({ url, cookies, fetch, locals, setHeaders }) => {
-	const token = url.searchParams.get('token');
-	if (!token) {
-		throw redirect(303, '/login?error=oidc_state');
-	}
-
-	try {
-		const { data, response } = await authOidcExchange({ body: { token }, fetch });
-
-		if (!response?.ok || !data) {
-			log.warning('oidc_exchange_rejected', { status: response?.status });
-			throw redirect(303, '/login?error=oidc_state');
-		}
-
-		if (isOtpChallenge(data)) {
-			otpPageHeaders(setHeaders);
-			return {
-				otp: {
-					tempToken: data.token,
-					returnUrl: safeReturnUrl('return_url' in data ? data.return_url : null)
-				}
-			};
-		}
-
-		if (!('access' in data) || !('refresh' in data)) {
-			log.warning('oidc_exchange_unexpected_shape');
-			throw redirect(303, '/login?error=oidc_state');
-		}
-
-		const claimResults = await establishSession(
-			cookies,
-			{ access: data.access, refresh: data.refresh },
-			sessionRememberMe(true, locals),
-			fetch
-		);
-
-		throw redirect(303, dropClaimedEventToken(safeReturnUrl(data.return_url), claimResults));
-	} catch (err) {
-		if (isRedirect(err)) {
-			throw err;
-		}
-		log.error('oidc_exchange_error', { error: err });
-		throw redirect(303, '/login?error=oidc_state');
-	}
-};
+// static build: load moved to universal +page.ts
 
 export const actions = {
 	otp: async ({ request, fetch, cookies, locals, setHeaders }) => {

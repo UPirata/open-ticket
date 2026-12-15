@@ -7,11 +7,7 @@ import { log } from '$lib/server/logger';
 import { buildSeo } from '$lib/seo';
 import { resolveLang } from '$lib/seo/server';
 
-export const load: PageServerLoad = ({ url, request, locals }) => {
-	const lang = resolveLang(request);
-	const seo = buildSeo({ kind: 'auth', url, lang, page: 'password-reset', tenant: locals.tenant });
-	return { seo };
-};
+// static build: load moved to universal +page.ts
 
 export const actions: Actions = {
 	resetRequest: async ({ request, fetch }) => {

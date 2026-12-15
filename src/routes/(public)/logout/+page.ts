@@ -1,0 +1,48 @@
+import { staticCookies, staticLocals, staticRequest, staticSetHeaders, staticEvent } from '$lib/static-shim';
+import { redirect } from '@sveltejs/kit';
+import type { Actions, PageLoad } from './$types';
+import { revokeAndClearSession } from '$lib/srv/auth-cookies';
+import { loginHref, safeReturnUrl } from '$lib/utils/safe-redirect';
+
+/**
+ * Logout.
+ *
+ * Only a POST changes auth state. Auth cookies are SameSite=Lax, so they ride
+ * along on top-level cross-site GET navigations: a state-changing GET would let
+ * any third-party page log a user out with a plain link or redirect. SvelteKit's
+ * built-in origin check on form actions rejects cross-site POSTs.
+ *
+ * GET never touches cookies. Signed out, it forwards on; signed in, it renders
+ * a confirmation page whose native form POSTs back here. The POST must stay a
+ * native (non-`use:enhance`) submission: the 303 then produces a full document
+ * load, the only thing that drops the in-memory auth store.
+ *
+ * Before the cookies go, the refresh token is revoked server-side
+ * (`POST /api/auth/logout`, #1199): it kills the whole login lineage (every
+ * token rotated from this sign-in), so a copied or leaked refresh token is dead
+ * the moment the user logs out. The token is read from the httpOnly cookie
+ * HERE and never reaches client JS. The call is best effort: any failure
+ * (network, 404 from a backend that predates the endpoint, 401 for an already
+ * invalid token) is logged and ignored, and the cookies are cleared regardless.
+ *
+ * Client-side state (authStore, query cache) is cleared by the client before
+ * it submits the POST (see `postLogout` in $lib/utils/logout.ts); the action only handles cookie cleanup.
+ * The revoke is bounded by a short timeout (see `auth-cookies.ts`).
+ *
+ * With a `returnUrl` ("switch account" on the OAuth consent page) the user is
+ * sent to /login carrying that target, so they re-authenticate and land back
+ * where they were. Without it, home with the logged-out flag. The value is
+ * validated by `safeReturnUrl` on both GET and POST.
+ */
+export const load: PageLoad = async ({ cookies = staticCookies, url, locals = staticLocals }) => {
+	const returnUrl = safeReturnUrl(url.searchParams.get('returnUrl'), '');
+	const signedIn = !!locals.user || !!cookies.get('refresh_token');
+
+	if (!signedIn) {
+		throw redirect(303, returnUrl ? loginHref(returnUrl) : '/');
+	}
+
+	return { returnUrl };
+};
+
+// static build: form actions need a server; removed

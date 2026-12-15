@@ -10,7 +10,7 @@
 	import { loginHref, withReturnUrl } from '$lib/utils/safe-redirect';
 	import { formatDate, formatDateTime } from '$lib/utils/date';
 	import { stripTokenFromAddressBar } from '$lib/utils/ownership-transfer-link';
-	import type { LinkActionData } from '$lib/server/ownership-transfer-link';
+	import type { LinkActionData } from '$lib/srv/ownership-transfer-link';
 	import type { OfferPageState } from './+page.server';
 
 	interface Props {

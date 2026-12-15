@@ -11,27 +11,7 @@ import { log } from '$lib/server/logger';
 import { buildSeo } from '$lib/seo';
 import { resolveLang } from '$lib/seo/server';
 
-export const load: PageServerLoad = async ({ fetch, cookies, url, request, locals }) => {
-	// On demo backends the registration form is still reachable, but gated behind
-	// a nudge overlay pushing the ready-made demo accounts (#600). Deciding this
-	// server-side (getDemoMode is cached and fail-open) keeps the overlay in the
-	// SSR render — no hydration-time swap. Non-demo backends see no overlay.
-	const demo = await getDemoMode(fetch);
-	const ssoProviders = await getSsoProviders(fetch);
-	const turnstileSiteKey = await getTurnstileSiteKey(fetch);
-
-	const lang = resolveLang(request);
-	const seo = buildSeo({ kind: 'auth', url, lang, page: 'register', tenant: locals.tenant });
-
-	return {
-		referralCodeFromCookie: cookies.get('referral_code') || '',
-		referralInvite: await loadReferralInvite(fetch, url),
-		demo,
-		ssoProviders,
-		turnstileSiteKey,
-		seo
-	};
-};
+// static build: load moved to universal +page.ts
 
 /**
  * `?referral_invite=<application_id>` — an approved referral-program invite
